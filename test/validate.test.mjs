@@ -1,0 +1,11 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {normalize} from '../lib/normalize.mjs';
+import {validate} from '../api/validate.mjs';
+const m={matchId:'9001',timestamp:1797520000,clubs:{112856:{goals:2},653591:{goals:1}},players:{112856:{1:{playername:'DEMO A',rating:'8.7',secondsPlayed:5400}},653591:{2:{playername:'DEMO B',rating:'7.2',secondsPlayed:5400}}}}, key='x'.repeat(40);
+const req=(k,body)=>new Request('https://example.test/api/validate',{method:'POST',headers:{'content-type':'application/json','x-roven-probe-key':k},body:JSON.stringify(body)});
+test('dedupe 13 registered clubs and no writes',async()=>{let r=await validate(req(key,[m,m]),key);assert.equal(r.status,200);let j=await r.json();assert.equal(j.stats.registeredClubs,13);assert.equal(j.stats.eligibleUnique,1);assert.equal(j.stats.playerRecords,2);assert.equal(j.stats.duplicateRecords,1);assert.equal(j.writes,0)});
+test('authentication required',async()=>{assert.equal((await validate(req('wrong',[m]),key)).status,401);assert.equal((await validate(req(key,[m]),'')).status,503)});
+test('external teams excluded',()=>{let x=structuredClone(m);x.clubs={'112856':{goals:2},'123':{goals:1}};assert.equal(normalize([x]).stats.excludedOutside,1)});
+test('conflicting match score rejected',()=>{let x=structuredClone(m);x.clubs['112856'].goals=9;assert.throws(()=>normalize([m,x]),/Konflik/)});
+test('missing rating not fabricated',()=>{let x=structuredClone(m);x.players['112856']['1'].rating='0';assert.equal(normalize([x]).matches[0].players['112856']['1'].rating,null)});
